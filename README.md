@@ -211,15 +211,6 @@ PhoneIDE is a mobile development environment designed to bring powerful coding, 
 
 ---
 
-# 👨‍💻 Credits & Acknowledgements
-
-- **UI/UX Designer:** @ankit_mehta0
-- **App Developer:** @adrodx
-- **App Tester:** @rendemcode
-- **Special Thanks:** AndroStudio
-
----
-
 # 🏷️ Hashtags
 
 #PhoneIDE #AndroidIDE #AndroidDevelopment #MobileIDE
