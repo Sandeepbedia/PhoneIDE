@@ -1,0 +1,190 @@
+name: PhoneIDE Cloud Build
+
+# PhoneIDE dispatches this workflow. Do not remove workflow_dispatch.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name (e.g. 1.2.3)"
+        required: true
+        default: "1.0.0"
+        type: string
+      build_android:
+        description: "Android (APK + AAB)"
+        type: boolean
+        default: true
+      build_web:
+        description: "Web"
+        type: boolean
+        default: true
+      build_linux:
+        description: "Linux x64"
+        type: boolean
+        default: true
+      build_windows:
+        description: "Windows x64"
+        type: boolean
+        default: true
+      build_ios:
+        description: "iOS (unsigned .app)"
+        type: boolean
+        default: false
+      build_macos:
+        description: "macOS (.app)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: inputs.build_android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build APK
+        run: flutter build apk --release --build-name="${{ inputs.version }}" --build-number="${{ github.run_number }}"
+      - name: Build AAB
+        run: flutter build appbundle --release --build-name="${{ inputs.version }}" --build-number="${{ github.run_number }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+  web:
+    if: inputs.build_web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Web
+        run: flutter build web --release
+      - name: Zip Web
+        run: cd build/web && zip -r ../../web-release.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web-release.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    if: inputs.build_linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter config --enable-linux-desktop
+      - run: flutter pub get
+      - name: Build Linux
+        run: flutter build linux --release
+      - name: Tar Linux
+        run: tar -czf linux-release.tar.gz -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: linux-release.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    if: inputs.build_windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - name: Build Windows
+        run: flutter build windows --release
+      - name: Zip Windows
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath windows-release.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: windows-release.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    if: inputs.build_ios
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build iOS (unsigned)
+        run: flutter build ios --release --no-codesign --build-name="${{ inputs.version }}" --build-number="${{ github.run_number }}"
+      - name: Zip iOS .app
+        run: cd build/ios/iphoneos && zip -r ../../../ios-unsigned.zip Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned
+          path: ios-unsigned.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    if: inputs.build_macos
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter config --enable-macos-desktop
+      - run: flutter pub get
+      - name: Build macOS
+        run: flutter build macos --release
+      - name: Zip macOS .app
+        run: |
+          APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          ditto -c -k --sequesterRsrc --keepParent "$APP" macos-release.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: macos-release.zip
+          if-no-files-found: error
+          retention-days: 30
